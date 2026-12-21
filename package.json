@@ -13,7 +13,7 @@
 	"type": "module",
 	"dependencies": {
 		"@keyv/sqlite": "^4.0.8",
-		"@pipe-bomb/plugin-sdk": "file:../../sdk",
+		"@pipe-bomb/plugin-sdk": "^0.7.0",
 		"axios": "^1.20.0",
 		"beatport-api": "^1.0.8",
 		"keyv": "^5.6.0",
