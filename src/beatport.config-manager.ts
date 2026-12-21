@@ -5,6 +5,7 @@ import {
 	SectionConfigNode,
 } from "@pipe-bomb/plugin-sdk";
 import { BeatportApi, BeatportGenre } from "./cache/beatport.api.js";
+import { FlaresolverError } from "./flaresolver.error.js";
 
 export class BeatportConfigManager implements ConfigManager {
 	private api!: ConfigManagerApiContext;
@@ -45,99 +46,82 @@ export class BeatportConfigManager implements ConfigManager {
 	}
 
 	async getConfigOptions(): Promise<ConfigNode> {
-		const allGenres = await this.beatport.getGenres();
+		try {
+			const allGenres = await this.beatport.getGenres();
+			const genreIds = this.getGenreIds();
 
-		const enabledChartGenres = allGenres.filter((genre) =>
-			this.genreIds?.includes(genre.id.toString()),
-		);
+			const enabledChartGenres = allGenres.filter((genre) =>
+				genreIds.includes(genre.id),
+			);
 
-		return {
-			type: "section",
-			children: [
-				{
-					type: "heading",
-					size: "sm",
-					content: "Charts",
-				},
-				{
-					type: "search",
-					id: "genreSearch",
-					name: "Add a new genre",
-					value: "",
-					placeholder: "House",
-
-					results: enabledChartGenres.length
-						? {
-								type: "section",
-								children: enabledChartGenres.map((genre) =>
-									this.createGenreSection(genre),
-								),
-							}
-						: {
-								type: "markdown",
-								content:
-									"No genres are selected. Search for one to enable the Top 100 chart",
-							},
-				},
-				{
-					type: "heading",
-					size: "sm",
-					content: "Cloudflare",
-				},
-				{
-					type: "paragraph",
-					content:
-						"Beatport is protected by Cloudflare. A running FlareSolverr or Byparr instance is required to obtain the anonymous session token used to talk to Beatport's API.",
-				},
-				{
-					type: "text",
-					id: "solverurl",
-					placeholder: "http://localhost:8191",
-					value: this.solverUrl ?? "",
-					name: "Solver URL",
-				},
-			],
-		};
-
-		// return {
-		// 	type: "section",
-		// 	children: [
-		// 		{
-		// 			type: "heading",
-		// 			size: "sm",
-		// 			content: "Charts",
-		// 		},
-		// 		{
-		// 			type: "paragraph",
-		// 			content:
-		// 				"Enter a comma-separated list of Beatport genre IDs to create charts for (e.g. 1, 5, 11). Leave this empty to create no charts. The available genre IDs are logged when the create-charts task runs.",
-		// 		},
-		// 		{
-		// 			type: "text",
-		// 			id: "genreids",
-		// 			placeholder: "1, 5, 11",
-		// 			value: this.genreIds ?? "",
-		// 			name: "Genre IDs",
-		// 		},
-		// 		{
-		// 			type: "heading",
-		// 			size: "sm",
-		// 			content: "Cloudflare",
-		// 		},
-		// 		{
-		// 			type: "paragraph",
-		// 			content:
-		// 				"Beatport is protected by Cloudflare. A running FlareSolverr or Byparr instance is required to obtain the anonymous session token used to talk to Beatport's API.",
-		// 		},
-		// 		{
-		// 			type: "text",
-		// 			id: "solverurl",
-		// 			placeholder: "http://localhost:8191",
-		// 			value: this.solverUrl ?? "",
-		// 			name: "Solver URL",
-		// 		},
-		// 	],
-		// };
+			return {
+				type: "section",
+				children: [
+					{
+						type: "heading",
+						size: "sm",
+						content: "Charts",
+					},
+					{
+						type: "section",
+						children: enabledChartGenres.map((genre) =>
+							this.createGenreSection(genre),
+						),
+					},
+					{
+						type: "search",
+						id: "genreSearch",
+						name: "Add a new genre",
+						value: "",
+						placeholder: "House",
+						results: null,
+					},
+					{
+						type: "heading",
+						size: "sm",
+						content: "Cloudflare",
+					},
+					{
+						type: "paragraph",
+						content:
+							"Beatport is protected by Cloudflare. A running FlareSolverr or Byparr instance is required to obtain the anonymous session token used to talk to Beatport's API.",
+					},
+					{
+						type: "text",
+						id: "solverurl",
+						placeholder: "http://localhost:8191",
+						value: this.solverUrl ?? "",
+						name: "Solver URL",
+					},
+				],
+			};
+		} catch (e) {
+			if (e instanceof FlaresolverError) {
+				return {
+					type: "section",
+					children: [
+						{
+							type: "heading",
+							size: "sm",
+							content: "Cloudflare",
+						},
+						{
+							type: "paragraph",
+							content:
+								"Beatport is protected by Cloudflare. A running FlareSolverr or Byparr instance is required to obtain the anonymous session token used to talk to Beatport's API.",
+						},
+						{
+							type: "text",
+							id: "solverurl",
+							placeholder: "http://localhost:8191",
+							value: this.solverUrl ?? "",
+							name: "Solver URL",
+						},
+					],
+				};
+			}
+			throw e;
+		}
 	}
 
 	async update(values: Record<string, any>): Promise<ConfigNode> {
@@ -218,19 +202,31 @@ export class BeatportConfigManager implements ConfigManager {
 	}
 
 	async onButtonPress(id: string): Promise<ConfigNode> {
-		console.log({ id });
-
 		const parts = id.split(".");
 		if (
 			parts.length == 3 &&
 			parts[0] == "genre" &&
 			(parts[2] == "add" || parts[2] == "remove")
 		) {
+			const genreString = parts[1];
+			const genreId = Number(genreString);
+			const genreIds = this.getGenreIds();
+
+			if (Number.isInteger(genreId)) {
+				console.log(parts[2], genreIds.includes(genreId));
+				if (parts[2] == "add" && !genreIds.includes(genreId)) {
+					const listString = [...genreIds, genreId].join(",");
+					await this.api.setValue("genreids", "string", listString);
+					this.genreIds = listString;
+				}
+				if (parts[2] == "remove" && genreIds.includes(genreId)) {
+					const listString = genreIds.filter((id) => id != genreId).join(",");
+					await this.api.setValue("genreids", "string", listString);
+					this.genreIds = listString;
+				}
+			}
 		}
 
-		return {
-			type: "markdown",
-			content: "Hello!",
-		};
+		return this.getConfigOptions();
 	}
 }

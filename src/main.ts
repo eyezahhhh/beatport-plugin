@@ -51,7 +51,7 @@ export default class BeatportPlugin implements Plugin {
 				run: (ctx) => chartManager.sync(ctx),
 			});
 
-			const labelConfigManager = new LabelUserConfigManager();
+			const labelConfigManager = new LabelUserConfigManager(api);
 			ctx.registerUserConfigManager("labels", labelConfigManager);
 
 			const labelManager = new LabelManager(

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Logger } from "@pipe-bomb/plugin-sdk";
 import { PersistentCache } from "./persistent-cache.js";
+import { FlaresolverError } from "../flaresolver.error.js";
 
 const BEATPORT_WEB_URL = "https://www.beatport.com";
 const BEATPORT_API_URL = "https://api.beatport.com";
@@ -169,6 +170,15 @@ export interface BeatportPaginated<T> {
 	results: T[];
 }
 
+export interface BeatportLabelSearchResponse {
+	labels: BeatportLabel[];
+	count: number;
+	page: string;
+	per_page: number;
+	next: string | null;
+	previous: string | null;
+}
+
 interface AnonSession {
 	access_token: string;
 	expires_in: number;
@@ -258,9 +268,53 @@ export class BeatportApi {
 			`label:${labelId}`,
 			() => this.get<BeatportLabel>(`/v4/catalog/labels/${labelId}/`),
 			{
-				ttl: TTL_DAY,
+				ttl: TTL_WEEK,
 			},
 		);
+	}
+
+	async searchLabels(
+		query: string,
+		options: { maxPages?: number; limit?: number } = {},
+	): Promise<BeatportLabel[]> {
+		const searchTerm = query.trim();
+		if (!searchTerm) {
+			return [];
+		}
+
+		const maxPages = options.maxPages ?? 1;
+		const labels = await this.cache.getOrFind(
+			`label-search:${searchTerm.toLowerCase()}:${maxPages}`,
+			async () => {
+				const results: BeatportLabel[] = [];
+				let page = 1;
+
+				while (page <= maxPages) {
+					const data = await this.get<BeatportLabelSearchResponse>(
+						"/v4/catalog/search/",
+						{
+							q: searchTerm,
+							type: "labels",
+							per_page: String(DEFAULT_PER_PAGE),
+							page: String(page),
+						},
+					);
+					const items = data.labels ?? [];
+					results.push(...items);
+					if (!data.next || !items.length) {
+						break;
+					}
+					page++;
+				}
+
+				return results;
+			},
+			{
+				ttl: TTL_HOUR,
+			},
+		);
+
+		return options.limit == null ? labels : labels.slice(0, options.limit);
 	}
 
 	async getLabelReleasesSince(
@@ -536,10 +590,8 @@ export class BeatportApi {
 					maxTimeout: 60_000,
 				}),
 			});
-		} catch (error) {
-			throw new Error(
-				`Failed to reach the Cloudflare solver at ${endpoint}: ${error}`,
-			);
+		} catch {
+			throw new FlaresolverError(endpoint);
 		}
 
 		if (!response.ok) {
