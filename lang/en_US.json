@@ -1,5 +1,6 @@
 {
 	"plugin.beatport.name": "Beatport",
 	"task.plugin.beatport.create-charts.name": "Create Beatport Top 100 Charts",
-	"task.plugin.beatport.create-label-playlists.name": "Create Label New Release Playlists"
+	"task.plugin.beatport.create-label-playlists.name": "Create Label New Release Playlists",
+	"plugin.beatport.user-config.labels.name": "Followed record labels"
 }
