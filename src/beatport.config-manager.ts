@@ -106,6 +106,17 @@ export class BeatportConfigManager implements ConfigManager {
 							content: "Cloudflare",
 						},
 						{
+							type: "section",
+							background: "error",
+							children: [
+								{
+									type: "markdown",
+									content:
+										"Unable to connect to a Cloudflare solver. Plugin is effectively disabled",
+								},
+							],
+						},
+						{
 							type: "paragraph",
 							content:
 								"Beatport is protected by Cloudflare. A running FlareSolverr or Byparr instance is required to obtain the anonymous session token used to talk to Beatport's API.",
@@ -125,7 +136,7 @@ export class BeatportConfigManager implements ConfigManager {
 	}
 
 	async update(values: Record<string, any>): Promise<ConfigNode> {
-		const { solverurl, genreids } = values;
+		const { solverurl } = values;
 
 		if (typeof solverurl == "string") {
 			if (solverurl.trim()) {
@@ -137,21 +148,11 @@ export class BeatportConfigManager implements ConfigManager {
 			}
 		}
 
-		if (typeof genreids == "string") {
-			if (genreids.trim()) {
-				this.genreIds = genreids.trim();
-				await this.api.setValue("genreids", "string", this.genreIds);
-			} else {
-				this.genreIds = null;
-				await this.api.delete("genreids");
-			}
-		}
-
 		return this.getConfigOptions();
 	}
 
 	private createGenreSection(genre: BeatportGenre): SectionConfigNode {
-		const included = !!this.genreIds?.includes(genre.id.toString());
+		const included = this.getGenreIds().includes(genre.id);
 
 		return {
 			type: "section",
@@ -213,16 +214,21 @@ export class BeatportConfigManager implements ConfigManager {
 			const genreIds = this.getGenreIds();
 
 			if (Number.isInteger(genreId)) {
-				console.log(parts[2], genreIds.includes(genreId));
 				if (parts[2] == "add" && !genreIds.includes(genreId)) {
 					const listString = [...genreIds, genreId].join(",");
 					await this.api.setValue("genreids", "string", listString);
 					this.genreIds = listString;
 				}
 				if (parts[2] == "remove" && genreIds.includes(genreId)) {
-					const listString = genreIds.filter((id) => id != genreId).join(",");
-					await this.api.setValue("genreids", "string", listString);
-					this.genreIds = listString;
+					const remaining = genreIds.filter((id) => id != genreId);
+					if (remaining.length) {
+						const listString = remaining.join(",");
+						await this.api.setValue("genreids", "string", listString);
+						this.genreIds = listString;
+					} else {
+						await this.api.delete("genreids");
+						this.genreIds = null;
+					}
 				}
 			}
 		}

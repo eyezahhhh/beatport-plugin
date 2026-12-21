@@ -200,11 +200,11 @@ export class LabelUserConfigManager implements UserConfigManager {
 					]);
 				}
 				if (parts[2] == "remove" && labelIds.includes(labelString!)) {
-					const listString = labelIds.filter((id) => id != labelString);
-					if (!listString) {
+					const remaining = labelIds.filter((id) => id != labelString);
+					if (!remaining.length) {
 						await this.ctx.delete(userId, "label-ids");
 					} else {
-						await this.ctx.setValue(userId, "label-ids", "string", listString);
+						await this.ctx.setValue(userId, "label-ids", "string", remaining);
 					}
 				}
 			}
